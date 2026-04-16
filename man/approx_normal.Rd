@@ -25,6 +25,7 @@ A list with 4 elements:
 \itemize{
 \item \code{delta}: the difference in means of the normal test statistics under the
 alternative hypothesis, standardised to have variance 1 and correlation
+given below
 \item \code{delta1}: the non-standardised risk difference under the alternative
 hypothesis
 \item \code{delta0}: the non-standardised risk difference under the null hypothesis

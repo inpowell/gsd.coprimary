@@ -42,12 +42,13 @@
 #' @returns A list with 4 elements:
 #'
 #'  - `delta`: the difference in means of the normal test statistics under the
-#'   alternative hypothesis, standardised to have variance 1 and correlation
+#'     alternative hypothesis, standardised to have variance 1 and correlation
+#'     given below
 #'  - `delta1`: the non-standardised risk difference under the alternative
-#'   hypothesis
+#'     hypothesis
 #'  - `delta0`: the non-standardised risk difference under the null hypothesis
 #'  - `correlation`: the correlation of the normal test statistics with means
-#'   `delta`
+#'     `delta`
 #'
 #' @export
 #'

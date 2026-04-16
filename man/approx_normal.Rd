@@ -4,57 +4,98 @@
 \alias{approx_normal}
 \title{Generate a normal approximation to correlated binomial trials}
 \usage{
-approx_normal(p1, p2, delta0, correlation, ratio = 1)
+approx_normal(
+  p1,
+  p2,
+  correlation,
+  alpha = 0.025,
+  beta = 0.1,
+  delta0 = 0,
+  ratio = 1,
+  scale = c("Difference"),
+  ...,
+  tol = 1e-08
+)
 }
 \arguments{
-\item{p1}{The event probability in the experimental group under the
-alternative hypothesis.}
+\item{p1}{The event probabilities in the experimental group under the
+alternative hypothesis (one for each outcome).}
 
-\item{p2}{The event probability in the control group under the alternative
-hypothesis.}
+\item{p2}{The event probabilities in the control group under the alternative
+hypothesis (one for each outcome).}
+
+\item{correlation}{A square, symmetric matrix of correlations. See Warning.}
+
+\item{alpha}{One-sided type I error. Two-sided tests are not supported with
+this function.}
+
+\item{beta}{Type II error for each outcome.}
 
 \item{delta0}{The difference in probabilities (experimental - control) under
 the null hypothesis.}
 
-\item{correlation}{A square, symmetric matrix of correlations. See Warning.}
-
 \item{ratio}{Randomisation ratio of experimental group compared to control.}
+
+\item{scale}{The scale of the test used. Currently only \code{"Difference"} is
+implemented.}
+
+\item{...}{Ignored.}
+
+\item{tol}{Tolerance for checking correlation matrices are positive
+semi-definite.}
 }
 \value{
-A list with 4 elements:
-\itemize{
-\item \code{delta}: the difference in means of the normal test statistics under the
-alternative hypothesis, standardised to have variance 1 and correlation
-given below
-\item \code{delta1}: the non-standardised risk difference under the alternative
-hypothesis
-\item \code{delta0}: the non-standardised risk difference under the null hypothesis
-\item \code{correlation}: the correlation of the normal test statistics with means
-\code{delta}
-}
+A data frame with the following columns:
+
+\item{\code{n}}{A vector with total sample size required for each marginal
+trial specified}
+\item{\code{n1}}{A vector with sample size for group 1 (experimental) required
+for each marginal trial specified}
+\item{\code{n2}}{A vector with sample size for group 2 (control) required for
+each marginal trial specified}
+\item{\code{alpha}}{The type I error for each test, as input (always equal)}
+\item{\code{sided}}{Whether the test is one- or two-sided (NOTE: always 1)}
+\item{\code{beta}}{The marginal type II error for each test, as input}
+\item{\code{Power}}{The marginal power for each test}
+\item{\code{simga0}}{The standard deviation of the treatment effect difference
+under the null hypothesis times \code{sqrt(n)}}
+\item{\code{simga1}}{As for \code{sigma0}, except under the alternative hypothesis}
+\item{\code{p1},\code{p2}}{Event probabilities under alternative hypothesis,
+as input}
+\item{\code{delta0}}{Differences in event probabilities under null hypothesis,
+as input}
+\item{\code{p10}, \code{p20}}{Event probabilities used for the null hypothesis
+corresponding to \code{p1} and \code{p2} respectively}
+\item{\code{alt_mean}}{The mean of the standardised test statistic
+\code{(p1 - p2 - delta0) / sigma0} under the alternative hypothesis}
+\item{\code{alt_vcov}}{(matrix column) The variance-covariance matrix of the
+standardised test statistic in \code{alt_mean} under the alternative
+hypothesis. Diagonal entries are expected to be near, but not
+exactly, 1.}
 }
 \description{
 \code{approx_normal()} computes an approximate standardised normal distribution
 for correlated 2-sample binomial trials, and returns a list of elements that
-can be passed to \code{gsDesign}. In \emph{all} cases, a higher probability is assumed
-to be better.
+can be passed to \code{gsDesign}. In all cases, a higher probability is assumed to
+be better.
 }
 \details{
-The null hypothesis for each trial is:
-
-\deqn{H_0 : p_1 - p_2 \leq \varepsilon}
-
-against alternative
-
-\deqn{H_1 : p_1 - p_2 > \varepsilon.}
+The null hypothesis for each trial is: \deqn{H_0 : p_1 - p_2 \leq
+\varepsilon} against alternative \deqn{H_1 : p_1 - p_2 > \varepsilon.}
 
 If \eqn{\varepsilon < 0}, this corresponds to a non-inferiority test with
 margin \eqn{-\varepsilon}. If \eqn{\varepsilon = 0}, then this corresponds to
 a superiority test. In the rare cases when \eqn{\varepsilon > 0}, this
-corresponds to a super-superiority test. The standardised effect size for the
-test statistics is calculated using Blackwelder's (1982) method, \emph{unlike} the
-parent \code{gsDesign} package's \code{nNormal()} function, which uses the
-Farrington-Manning (1990) method.
+corresponds to a super-superiority test.
+
+The fixed-sample size required for as the \code{n.fix} argument to \code{gsDesign} is
+calculated using the Farrington-Manning
+\href{https://doi.org/10.1002/sim.4780091208}{(1990)} method.
+
+Parameters \code{p1}, \code{p2}, \code{beta} and \code{delta0} are all recycled to a common
+length. The \code{correlation} parameter should be square with rows and columns
+equal to this common length. Matching between parameters is by position;
+names are not considered, but may be returned.
 }
 \section{Warning}{
 
@@ -63,14 +104,12 @@ Farrington-Manning (1990) method.
 along diagonals, symmetric, and positive semi-definite). However, this
 function does NOT check if such correlations are admissible for the given
 marginal probabilities \code{p1} and \code{p2}. Checking this is exponential in the
-number of trials except in special cases. See, for example, \href{https://doi.org/10.1186/s40488-019-0091-5}{Huber and Marić (2019)}.
+number of trials except in special cases. See, for example, Huber and
+Marić \href{https://doi.org/10.1186/s40488-019-0091-5}{(2019)}.
 }
 
 \references{
 \itemize{
-\item Blackwelder, W.C. (1982) ‘“Proving the null hypothesis” in clinical
-trials’, Controlled Clinical Trials, 3(4), pp. 345–353. Available at:
-\url{https://doi.org/10.1016/0197-2456(82)90024-1}.
 \item Farrington, C.P. and Manning, G. (1990) ‘Test statistics and sample size
 formulae for comparative binomial trials with null hypothesis of non‐zero
 risk difference or non‐unity relative risk’, Statistics in Medicine, 9(12),

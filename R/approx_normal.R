@@ -2,33 +2,42 @@
 #'
 #' `approx_normal()` computes an approximate standardised normal distribution
 #' for correlated 2-sample binomial trials, and returns a list of elements that
-#' can be passed to `gsDesign`. In _all_ cases, a higher probability is assumed
-#' to be better.
+#' can be passed to `gsDesign`. In all cases, a higher probability is assumed to
+#' be better.
 #'
-#' The null hypothesis for each trial is:
-#'
-#' \deqn{H_0 : p_1 - p_2 \leq \varepsilon}
-#'
-#' against alternative
-#'
-#' \deqn{H_1 : p_1 - p_2 > \varepsilon.}
+#' The null hypothesis for each trial is: \deqn{H_0 : p_1 - p_2 \leq
+#' \varepsilon} against alternative \deqn{H_1 : p_1 - p_2 > \varepsilon.}
 #'
 #' If \eqn{\varepsilon < 0}, this corresponds to a non-inferiority test with
 #' margin \eqn{-\varepsilon}. If \eqn{\varepsilon = 0}, then this corresponds to
 #' a superiority test. In the rare cases when \eqn{\varepsilon > 0}, this
-#' corresponds to a super-superiority test. The standardised effect size for the
-#' test statistics is calculated using Blackwelder's (1982) method, _unlike_ the
-#' parent `gsDesign` package's `nNormal()` function, which uses the
-#' Farrington-Manning (1990) method.
+#' corresponds to a super-superiority test.
 #'
-#' @param p1 The event probability in the experimental group under the
-#'   alternative hypothesis.
-#' @param p2 The event probability in the control group under the alternative
-#'   hypothesis.
+#' The fixed-sample size required for as the `n.fix` argument to `gsDesign` is
+#' calculated using the Farrington-Manning
+#' [(1990)](https://doi.org/10.1002/sim.4780091208) method.
+#'
+#' Parameters `p1`, `p2`, `beta` and `delta0` are all recycled to a common
+#' length. The `correlation` parameter should be square with rows and columns
+#' equal to this common length. Matching between parameters is by position;
+#' names are not considered, but may be returned.
+#'
+#' @param p1 The event probabilities in the experimental group under the
+#'   alternative hypothesis (one for each outcome).
+#' @param p2 The event probabilities in the control group under the alternative
+#'   hypothesis (one for each outcome).
+#' @param correlation A square, symmetric matrix of correlations. See Warning.
+#' @param alpha One-sided type I error. Two-sided tests are not supported with
+#'   this function.
+#' @param beta Type II error for each outcome.
 #' @param delta0 The difference in probabilities (experimental - control) under
 #'   the null hypothesis.
-#' @param correlation A square, symmetric matrix of correlations. See Warning.
 #' @param ratio Randomisation ratio of experimental group compared to control.
+#' @param scale The scale of the test used. Currently only `"Difference"` is
+#'   implemented.
+#' @param ... Ignored.
+#' @param tol Tolerance for checking correlation matrices are positive
+#'   semi-definite.
 #'
 #' @section Warning:
 #'
@@ -36,27 +45,40 @@
 #'   along diagonals, symmetric, and positive semi-definite). However, this
 #'   function does NOT check if such correlations are admissible for the given
 #'   marginal probabilities `p1` and `p2`. Checking this is exponential in the
-#'   number of trials except in special cases. See, for example, [Huber and
-#'   Marić (2019)](https://doi.org/10.1186/s40488-019-0091-5).
+#'   number of trials except in special cases. See, for example, Huber and
+#'   Marić [(2019)](https://doi.org/10.1186/s40488-019-0091-5).
 #'
-#' @returns A list with 4 elements:
+#' @returns A data frame with the following columns:
 #'
-#'  - `delta`: the difference in means of the normal test statistics under the
-#'     alternative hypothesis, standardised to have variance 1 and correlation
-#'     given below
-#'  - `delta1`: the non-standardised risk difference under the alternative
-#'     hypothesis
-#'  - `delta0`: the non-standardised risk difference under the null hypothesis
-#'  - `correlation`: the correlation of the normal test statistics with means
-#'     `delta`
+#'    \item{`n`}{A vector with total sample size required for each marginal
+#'      trial specified}
+#'    \item{`n1`}{A vector with sample size for group 1 (experimental) required
+#'      for each marginal trial specified}
+#'    \item{`n2`}{A vector with sample size for group 2 (control) required for
+#'      each marginal trial specified}
+#'   \item{`alpha`}{The type I error for each test, as input (always equal)}
+#'   \item{`sided`}{Whether the test is one- or two-sided (NOTE: always 1)}
+#'   \item{`beta`}{The marginal type II error for each test, as input}
+#'   \item{`Power`}{The marginal power for each test}
+#'    \item{`simga0`}{The standard deviation of the treatment effect difference
+#'      under the null hypothesis times `sqrt(n)`}
+#'   \item{`simga1`}{As for `sigma0`, except under the alternative hypothesis}
+#'    \item{`p1`,`p2`}{Event probabilities under alternative hypothesis,
+#'      as input}
+#'    \item{`delta0`}{Differences in event probabilities under null hypothesis,
+#'      as input}
+#'    \item{`p10`, `p20`}{Event probabilities used for the null hypothesis
+#'      corresponding to `p1` and `p2` respectively}
+#'    \item{`alt_mean`}{The mean of the standardised test statistic
+#'      `(p1 - p2 - delta0) / sigma0` under the alternative hypothesis}
+#'    \item{`alt_vcov`}{(matrix column) The variance-covariance matrix of the
+#'      standardised test statistic in `alt_mean` under the alternative
+#'      hypothesis. Diagonal entries are expected to be near, but not
+#'      exactly, 1.}
 #'
 #' @export
 #'
 #' @references
-#'
-#'  - Blackwelder, W.C. (1982) ‘“Proving the null hypothesis” in clinical
-#' trials’, Controlled Clinical Trials, 3(4), pp. 345–353. Available at:
-#' [https://doi.org/10.1016/0197-2456(82)90024-1]().
 #'
 #'  - Farrington, C.P. and Manning, G. (1990) ‘Test statistics and sample size
 #' formulae for comparative binomial trials with null hypothesis of non‐zero
@@ -65,61 +87,115 @@
 #'
 #'  - Huber, M., Marić, N. Admissible Bernoulli correlations. J Stat Distrib
 #' App 6, 2 (2019). [https://doi.org/10.1186/s40488-019-0091-5]()
-approx_normal <- function(p1, p2, delta0, correlation, ratio = 1) {
-  check_correlation(correlation)
-  delta1 <- p1 - p2
+#'
+#' @importFrom cli cli_abort
+#' @importFrom tibble tibble
+#' @importFrom vctrs vec_recycle
+approx_normal <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8) {
+  scale <- match.arg(scale)
+  K <- length(p1) # Number of outcomes
 
-  sd1 <- sqrt(p1 * (1 - p1))
-  sd2 <- sqrt(p2 * (1 - p2))
+  p1 <- vec_recycle(p1, K)
+  p2 <- vec_recycle(p2, K)
+  beta <- vec_recycle(beta, K)
+  delta0 <- vec_recycle(delta0, K)
 
-  sd1_M <- diag(sd1, nrow = length(sd1), ncol = length(sd1))
-  sd2_M <- diag(sd2, nrow = length(sd2), ncol = length(sd2))
-
-  Sigma <- (1 + ratio) * sd1_M %*% correlation %*% sd1_M +
-    (1 + ratio) / ratio * sd2_M %*% correlation %*% sd2_M
-
-  se <- sqrt(diag(Sigma))
-  normcorr <- cov2cor(Sigma)
-
-  delta <- (delta1 - delta0) / se
-  if (any(nodiff <- delta == 0)) {
-    cli_abort(
-      message = "Every element of p1 - p2 must be different to delta0",
-      class = "gsdcpmy_error_incompatible_value"
-    )
+  if (K != length(p2) || K != length(delta0) || K != nrow(correlation)) {
+    cli_abort(c(
+      "{.var p1}, {.var p2}, {.var delta0} and {.var correlation} must be conformable.",
+      i = "{.var p1} has length {length(p1)}",
+      i = "{.var p2} has length {length(p2)}",
+      i = "{.var delta0} has length {length(delta0)}",
+      i = "{.var correlation} has {nrow(correlation)} row{?s}"
+    ))
   }
 
-  list(
-    delta = delta,
-    delta1 = delta1,
+  if (nrow(correlation) != ncol(correlation)) {
+    cli_abort("{.var correlation} must be a square matrix.")
+  }
+
+  if (!isTRUE(all.equal(diag(correlation, names = FALSE), rep_len(1, K)))) {
+    cli_abort("Diagonal entries of {.var correlation} must be 1.")
+  }
+
+  if (!isSymmetric(correlation)) {
+    cli_abort("{.var correlation} must be symmetric.")
+  }
+
+  if (any(eigen(correlation, symmetric = TRUE, only.value = TRUE)$values < -tol)) {
+    cli_abort("{.var correlation} must be positive semi-definite.")
+  }
+
+  # Farrington-Manning MLE probabilities under null hypothesis
+  a <- 1 + ratio
+  b <- -(1 + ratio + p1 + ratio * p2 + delta0 * (ratio + 2))
+  c <- delta0^2 + delta0 * (2 * p1 + ratio + 1) + p1 + ratio * p2
+  d <- -p1 * delta0 * (1 + delta0)
+
+  v <- b^3 / (3 * a)^3 - b * c / (6 * a^2) + d / (2 * a)
+  u <- sign(v) * sqrt(b^2 / (3 * a)^2 - c / (3 * a))
+  w <- (base::pi + acos(v / u^3)) / 3
+
+  p10 <- 2 * u * cos(w) - b / 3 / a
+  p20 <- p10 - delta0
+
+  # Sample size
+  za <- qnorm(alpha, lower.tail = FALSE)
+  zb <- qnorm(beta, lower.tail = FALSE)
+  n1 <- (za * sqrt(p10 * (1 - p10) + p20 * (1 - p20) / ratio) +
+           zb * sqrt(p1 * (1 - p1) + p2 * (1 - p2) / ratio))^2 /
+    (p1 - p2 - delta0)^2
+  n2 <- ratio * n1
+  n <- n1 + n2
+
+  # Gradients of null probabilities -- note as p10 and p20 differ by a
+  # constant, dp10/dp1 = dp20/dp1. Found by implicit differentiation of
+  # a p10^3 + b p10^2  + c p10 + d = 0
+  dp0_dp1 <- (p10^2 - (2 * delta0 + 1) * p10 + delta0 * (1 + delta0)) /
+    (3 * a * p10^2 + 2 * b * p10 + c)
+  dp0_dp2 <- -ratio * p10 * (1 - p10) /
+    (3 * a * p10^2 + 2 * b * p10 + c)
+
+  # sigma0^2 = variance under null hypothesis times sqrt(N)
+  sigma0 <- sqrt((1 + ratio) * (p10 * (1 - p10) + p20 * (1 - p20) / ratio))
+  dsigma0_dp1 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp1
+  dsigma0_dp2 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp2
+
+  sigma1 <- sqrt((1 + ratio) * (p1 * (1 - p1) + p2 * (1 - p2) / ratio))
+
+  # Test statistic Z under alternative hypothesis times sqrt(N)
+  Z <- (p1 - p2 - delta0) / sigma0
+  dZ_dp1 = ( 1 - Z * dsigma0_dp1) / sigma0
+  dZ_dp2 = (-1 - Z * dsigma0_dp2) / sigma0
+
+  ### Calculate asymptotic variance from CLT + delta method
+  # CLT on correlated Bernoulli variables as combined sample size N -> Inf:
+  vcov12  <- matrix(0, nrow = 2 * K, ncol = 2 * K)
+  v1 <- diag(sqrt((1 + ratio) * p1 * (1 - p1)), nrow = K)
+  vcov12[1:K, 1:K] <- v1 %*% correlation %*% v1
+  v2 <- diag(sqrt((1 + ratio) * p1 * (1 - p1) / ratio), nrow = K)
+  vcov12[(K+1):(2*K), (K+1):(2*K)] <- v2 %*% correlation %*% v2
+
+  # And now the delta method:
+  gradient <- cbind(diag(dZ_dp1, nrow = K), diag(dZ_dp2, nrow = K))
+  vcov <- gradient %*% tcrossprod(vcov12, gradient)
+
+  tibble(
+    n = n,
+    n1 = n1,
+    n2 = n2,
+    alpha = alpha,
+    sided = 1, # alternative not yet handled
+    beta = beta,
+    Power = 1 - beta,
+    sigma0 = sigma0,
+    sigma1 = sigma1,
+    p1 = p1,
+    p2 = p2,
     delta0 = delta0,
-    correlation = normcorr
+    p10 = p10,
+    p20 = p20,
+    alt_mean = Z,
+    alt_vcov = vcov
   )
-}
-
-check_correlation <- function(X) {
-  if (!is.matrix(X)) {
-    cli_abort(
-      "Correlation must be a matrix",
-      class = "gsdcpmy_error_correlation_matrix"
-    )
-  }
-
-  if (any(diag(X) != 1)) {
-    cli_abort(
-      "Diagonals of a correlation matrix must be one",
-      class = "gsdcpmy_error_correlation_diag"
-    )
-  }
-
-  if (!isSymmetric(unname(X))) {
-    cli_abort(
-      "Correlation matrix must be symmetric",
-      class = "gsdcpmy_error_correlation_symmetry"
-    )
-  }
-
-  # Throw an error if Cholesky decomposition fails (test for positive
-  # semi-definiteness)
-  invisible(chol(X, pivot = FALSE))
 }

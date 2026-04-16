@@ -8,7 +8,8 @@ gsDesign_build_multi <- function(
     timing,
     # Design-specific parameters
     beta,
-    delta,
+    delta = 0,
+    n.fix = 1,
     sfu,
     sfupar,
     sfl,

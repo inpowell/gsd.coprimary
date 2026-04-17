@@ -15,12 +15,22 @@
 #'
 #' The fixed-sample size required for as the `n.fix` argument to `gsDesign` is
 #' calculated using the Farrington-Manning
-#' [(1990)](https://doi.org/10.1002/sim.4780091208) method. Under the
-#' alternative hypothesis, with total sample size \eqn{N}, the non-standardised
-#' differences \eqn{\mathbf{Z}} have asymptotic distribution
+#' [(1990)](https://doi.org/10.1002/sim.4780091208) method. Let \eqn{\hat\delta
+#' = \hat{p}_1 - \hat{p}_2 - \delta_0} be the vector of estimated differences
+#' from the null hypothesis, with estimated standard errors \eqn{\hat\sigma_0 /
+#' \sqrt{N}} estimated from the Farrington-Manning method with total
+#' sample size \eqn{N}, and \eqn{\hat\Delta = \hat\delta / \hat\sigma_0} (taking
+#' division elementwise). Under the alternative hypothesis, the differences
+#' \eqn{\hat\Delta} have asymptotic distribution
 #'
-#' \deqn{\sqrt{N} (\mathbf{Z} - \mathtt{alt\_mean}) \to N(\mathbf{0},
+#' \deqn{\sqrt{N} (\hat\Delta - \mathtt{alt\_mean}) \to N(\mathbf{0},
 #' \mathtt{alt\_vcov}).}
+#'
+#' If `fix_sigma0` is true, then \eqn{\sigma_0} is treated as fixed instead of
+#' estimated from \eqn{\hat{p}_1} and \eqn{\hat{p}_2}, and \eqn{\hat\Delta =
+#' \hat\delta / \sigma_0}. This has a slight effect on `alt_vcov` as gradient
+#' terms from \eqn{\sigma_0(\hat{p}_1, \hat{p}_2)} are not included in the delta
+#' method.
 #'
 #' Parameters `p1`, `p2`, `beta` and `delta0` are all recycled to a common
 #' length. The `correlation` parameter should be square with rows and columns
@@ -43,6 +53,9 @@
 #' @param ... Ignored.
 #' @param tol Tolerance for checking correlation matrices are positive
 #'   semi-definite.
+#' @param fix_sigma0 Should variation from estimating `sigma0` under MLE be
+#'   included in the delta method variance of standardised differences? See
+#'   Details.
 #'
 #' @section Warning:
 #'
@@ -65,9 +78,9 @@
 #'   \item{`sided`}{Whether the test is one- or two-sided (NOTE: always 1)}
 #'   \item{`beta`}{The marginal type II error for each test, as input}
 #'   \item{`Power`}{The marginal power for each test}
-#'   \item{`simga0`}{The standard deviation of the treatment effect difference
+#'   \item{`sigma0`}{The standard deviation of the treatment effect difference
 #'      under the null hypothesis times `sqrt(n)`}
-#'   \item{`simga1`}{As for `sigma0`, except under the alternative hypothesis}
+#'   \item{`sigma1`}{As for `sigma0`, except under the alternative hypothesis}
 #'   \item{`p1`,`p2`}{Event probabilities under alternative hypothesis,
 #'      as input}
 #'   \item{`delta0`}{Differences in event probabilities under null hypothesis,
@@ -95,7 +108,7 @@
 #' @importFrom cli cli_abort
 #' @importFrom tibble tibble
 #' @importFrom vctrs vec_recycle
-nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8) {
+nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8, fix_sigma0 = FALSE) {
   scale <- match.arg(scale)
   K <- length(p1) # Number of outcomes
 
@@ -152,25 +165,34 @@ nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, 
   n2 <- ratio * n1
   n <- n1 + n2
 
-  # Gradients of null probabilities -- note as p10 and p20 differ by a
-  # constant, dp10/dp1 = dp20/dp1. Found by implicit differentiation of
-  # a p10^3 + b p10^2  + c p10 + d = 0
-  dp0_dp1 <- (p10^2 - (2 * delta0 + 1) * p10 + delta0 * (1 + delta0)) /
-    (3 * a * p10^2 + 2 * b * p10 + c)
-  dp0_dp2 <- -ratio * p10 * (1 - p10) /
-    (3 * a * p10^2 + 2 * b * p10 + c)
-
-  # sigma0^2 = variance under null hypothesis times N
+  # Null and alternative asymptotic variances
   sigma0 <- sqrt((1 + ratio) * (p10 * (1 - p10) + p20 * (1 - p20) / ratio))
-  dsigma0_dp1 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp1
-  dsigma0_dp2 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp2
-
   sigma1 <- sqrt((1 + ratio) * (p1 * (1 - p1) + p2 * (1 - p2) / ratio))
 
   # Mean of test statistic Z under alternative hypothesis
   Z <- (p1 - p2 - delta0) / sigma0
-  dZ_dp1 = ( 1 - Z * dsigma0_dp1) / sigma0
-  dZ_dp2 = (-1 - Z * dsigma0_dp2) / sigma0
+
+  # Calculate gradients of standardised differences
+  if (fix_sigma0) {
+    dZ_dp1 = 1 / sigma0
+    dZ_dp2 = -1 / sigma0
+  } else {
+    # Gradients of null probabilities -- note as p10 and p20 differ by a
+    # constant, dp10/dp1 = dp20/dp1. Found by implicit differentiation of
+    # a p10^3 + b p10^2  + c p10 + d = 0
+    dp0_dp1 <- (p10^2 - (2 * delta0 + 1) * p10 + delta0 * (1 + delta0)) /
+      (3 * a * p10^2 + 2 * b * p10 + c)
+    dp0_dp2 <- -ratio * p10 * (1 - p10) /
+      (3 * a * p10^2 + 2 * b * p10 + c)
+
+    dsigma0_dp1 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp1
+    dsigma0_dp2 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp2
+
+    dZ_dp1 = ( 1 - Z * dsigma0_dp1) / sigma0
+    dZ_dp2 = (-1 - Z * dsigma0_dp2) / sigma0
+  }
+
+  gradient <- cbind(diag(dZ_dp1, nrow = K), diag(dZ_dp2, nrow = K))
 
   ### Calculate asymptotic variance from CLT + delta method
   # CLT on correlated Bernoulli variables as combined sample size N -> Inf:
@@ -181,7 +203,6 @@ nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, 
   vcov12[(K+1):(2*K), (K+1):(2*K)] <- v2 %*% correlation %*% v2
 
   # And now the delta method:
-  gradient <- cbind(diag(dZ_dp1, nrow = K), diag(dZ_dp2, nrow = K))
   vcov <- gradient %*% tcrossprod(vcov12, gradient)
 
   tibble(

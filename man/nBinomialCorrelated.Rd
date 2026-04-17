@@ -14,7 +14,8 @@ nBinomialCorrelated(
   ratio = 1,
   scale = c("Difference"),
   ...,
-  tol = 1e-08
+  tol = 1e-08,
+  fix_sigma0 = FALSE
 )
 }
 \arguments{
@@ -43,6 +44,10 @@ implemented.}
 
 \item{tol}{Tolerance for checking correlation matrices are positive
 semi-definite.}
+
+\item{fix_sigma0}{Should variation from estimating \code{sigma0} under MLE be
+included in the delta method variance of standardised differences? See
+Details.}
 }
 \value{
 A data frame with the following columns:
@@ -57,9 +62,9 @@ each marginal trial specified}
 \item{\code{sided}}{Whether the test is one- or two-sided (NOTE: always 1)}
 \item{\code{beta}}{The marginal type II error for each test, as input}
 \item{\code{Power}}{The marginal power for each test}
-\item{\code{simga0}}{The standard deviation of the treatment effect difference
+\item{\code{sigma0}}{The standard deviation of the treatment effect difference
 under the null hypothesis times \code{sqrt(n)}}
-\item{\code{simga1}}{As for \code{sigma0}, except under the alternative hypothesis}
+\item{\code{sigma1}}{As for \code{sigma0}, except under the alternative hypothesis}
 \item{\code{p1},\code{p2}}{Event probabilities under alternative hypothesis,
 as input}
 \item{\code{delta0}}{Differences in event probabilities under null hypothesis,
@@ -89,12 +94,22 @@ corresponds to a super-superiority test.
 
 The fixed-sample size required for as the \code{n.fix} argument to \code{gsDesign} is
 calculated using the Farrington-Manning
-\href{https://doi.org/10.1002/sim.4780091208}{(1990)} method. Under the
-alternative hypothesis, with total sample size \eqn{N}, the non-standardised
-differences \eqn{\mathbf{Z}} have asymptotic distribution
+\href{https://doi.org/10.1002/sim.4780091208}{(1990)} method. Let \eqn{\hat\delta
+= \hat{p}_1 - \hat{p}_2 - \delta_0} be the vector of estimated differences
+from the null hypothesis, with estimated standard errors \eqn{\hat\sigma_0 /
+\sqrt{N}} estimated from the Farrington-Manning method with total
+sample size \eqn{N}, and \eqn{\hat\Delta = \hat\delta / \hat\sigma_0} (taking
+division elementwise). Under the alternative hypothesis, the differences
+\eqn{\hat\Delta} have asymptotic distribution
 
-\deqn{\sqrt{N} (\mathbf{Z} - \mathtt{alt\_mean}) \to N(\mathbf{0},
+\deqn{\sqrt{N} (\hat\Delta - \mathtt{alt\_mean}) \to N(\mathbf{0},
 \mathtt{alt\_vcov}).}
+
+If \code{fix_sigma0} is true, then \eqn{\sigma_0} is treated as fixed instead of
+estimated from \eqn{\hat{p}_1} and \eqn{\hat{p}_2}, and \eqn{\hat\Delta =
+\hat\delta / \sigma_0}. This has a slight effect on \code{alt_vcov} as gradient
+terms from \eqn{\sigma_0(\hat{p}_1, \hat{p}_2)} are not included in the delta
+method.
 
 Parameters \code{p1}, \code{p2}, \code{beta} and \code{delta0} are all recycled to a common
 length. The \code{correlation} parameter should be square with rows and columns

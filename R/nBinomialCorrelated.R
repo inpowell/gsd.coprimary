@@ -1,9 +1,9 @@
 #' Generate a normal approximation to correlated binomial trials
 #'
-#' `approx_normal()` computes an approximate standardised normal distribution
-#' for correlated 2-sample binomial trials, and returns a list of elements that
-#' can be passed to `gsDesign`. In all cases, a higher probability is assumed to
-#' be better.
+#' `nBinomialCorrelated()` computes an approximate standardised normal
+#' distribution for correlated 2-sample binomial trials, and returns a list of
+#' elements that can be passed to `gsDesign`. In all cases, a higher probability
+#' is assumed to be better.
 #'
 #' The null hypothesis for each trial is: \deqn{H_0 : p_1 - p_2 \leq
 #' \varepsilon} against alternative \deqn{H_1 : p_1 - p_2 > \varepsilon.}
@@ -45,8 +45,8 @@
 #'   along diagonals, symmetric, and positive semi-definite). However, this
 #'   function does NOT check if such correlations are admissible for the given
 #'   marginal probabilities `p1` and `p2`. Checking this is exponential in the
-#'   number of trials except in special cases. See, for example, Huber and
-#'   Marić [(2019)](https://doi.org/10.1186/s40488-019-0091-5).
+#'   number of trials except in special cases. See, for example, Huber and Marić
+#'   [(2019)](https://doi.org/10.1186/s40488-019-0091-5).
 #'
 #' @returns A data frame with the following columns:
 #'
@@ -91,7 +91,7 @@
 #' @importFrom cli cli_abort
 #' @importFrom tibble tibble
 #' @importFrom vctrs vec_recycle
-approx_normal <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8) {
+nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8) {
   scale <- match.arg(scale)
   K <- length(p1) # Number of outcomes
 

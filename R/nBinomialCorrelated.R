@@ -73,8 +73,9 @@
 #'      `(p1 - p2 - delta0) / sigma0` under the alternative hypothesis}
 #'    \item{`alt_vcov`}{(matrix column) The variance-covariance matrix of the
 #'      standardised test statistic in `alt_mean` under the alternative
-#'      hypothesis. Diagonal entries are expected to be near, but not
-#'      exactly, 1.}
+#'      hypothesis. Diagonal entries are not expected to be 1 because the
+#'      variance under the alternative hypothesis is different to that under the
+#'      null hypothesis.}
 #'
 #' @export
 #'

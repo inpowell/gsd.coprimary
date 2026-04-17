@@ -42,6 +42,7 @@ gsDesign_build_multi <- function(
   design_pars <- vec_recycle_common(
     beta = beta,
     delta = delta,
+    n.fix = n.fix,
     sfu = sfu,
     sfupar = sfupar,
     sfl = sfl,

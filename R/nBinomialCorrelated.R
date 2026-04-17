@@ -15,7 +15,12 @@
 #'
 #' The fixed-sample size required for as the `n.fix` argument to `gsDesign` is
 #' calculated using the Farrington-Manning
-#' [(1990)](https://doi.org/10.1002/sim.4780091208) method.
+#' [(1990)](https://doi.org/10.1002/sim.4780091208) method. Under the
+#' alternative hypothesis, with total sample size \eqn{N}, the non-standardised
+#' differences \eqn{\mathbf{Z}} have asymptotic distribution
+#'
+#' \deqn{\sqrt{N} (\mathbf{Z} - \mathtt{alt\_mean}) \to N(\mathbf{0},
+#' \mathtt{alt\_vcov}).}
 #'
 #' Parameters `p1`, `p2`, `beta` and `delta0` are all recycled to a common
 #' length. The `correlation` parameter should be square with rows and columns
@@ -50,32 +55,30 @@
 #'
 #' @returns A data frame with the following columns:
 #'
-#'    \item{`n`}{A vector with total sample size required for each marginal
+#'   \item{`n`}{A vector with total sample size required for each marginal
 #'      trial specified}
-#'    \item{`n1`}{A vector with sample size for group 1 (experimental) required
+#'   \item{`n1`}{A vector with sample size for group 1 (experimental) required
 #'      for each marginal trial specified}
-#'    \item{`n2`}{A vector with sample size for group 2 (control) required for
+#'   \item{`n2`}{A vector with sample size for group 2 (control) required for
 #'      each marginal trial specified}
 #'   \item{`alpha`}{The type I error for each test, as input (always equal)}
 #'   \item{`sided`}{Whether the test is one- or two-sided (NOTE: always 1)}
 #'   \item{`beta`}{The marginal type II error for each test, as input}
 #'   \item{`Power`}{The marginal power for each test}
-#'    \item{`simga0`}{The standard deviation of the treatment effect difference
+#'   \item{`simga0`}{The standard deviation of the treatment effect difference
 #'      under the null hypothesis times `sqrt(n)`}
 #'   \item{`simga1`}{As for `sigma0`, except under the alternative hypothesis}
-#'    \item{`p1`,`p2`}{Event probabilities under alternative hypothesis,
+#'   \item{`p1`,`p2`}{Event probabilities under alternative hypothesis,
 #'      as input}
-#'    \item{`delta0`}{Differences in event probabilities under null hypothesis,
+#'   \item{`delta0`}{Differences in event probabilities under null hypothesis,
 #'      as input}
-#'    \item{`p10`, `p20`}{Event probabilities used for the null hypothesis
+#'   \item{`p10`, `p20`}{Event probabilities used for the null hypothesis
 #'      corresponding to `p1` and `p2` respectively}
-#'    \item{`alt_mean`}{The mean of the standardised test statistic
+#'   \item{`alt_mean`}{The mean of the standardised test statistic
 #'      `(p1 - p2 - delta0) / sigma0` under the alternative hypothesis}
-#'    \item{`alt_vcov`}{(matrix column) The variance-covariance matrix of the
+#'   \item{`alt_vcov`}{(matrix column) The variance-covariance matrix of the
 #'      standardised test statistic in `alt_mean` under the alternative
-#'      hypothesis. Diagonal entries are not expected to be 1 because the
-#'      variance under the alternative hypothesis is different to that under the
-#'      null hypothesis.}
+#'      hypothesis.}
 #'
 #' @export
 #'
@@ -157,14 +160,14 @@ nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, 
   dp0_dp2 <- -ratio * p10 * (1 - p10) /
     (3 * a * p10^2 + 2 * b * p10 + c)
 
-  # sigma0^2 = variance under null hypothesis times sqrt(N)
+  # sigma0^2 = variance under null hypothesis times N
   sigma0 <- sqrt((1 + ratio) * (p10 * (1 - p10) + p20 * (1 - p20) / ratio))
   dsigma0_dp1 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp1
   dsigma0_dp2 <- ((1 - 2 * p10) + (1 - 2 * p20) / ratio) * (1 + ratio) / 2 / sigma0 * dp0_dp2
 
   sigma1 <- sqrt((1 + ratio) * (p1 * (1 - p1) + p2 * (1 - p2) / ratio))
 
-  # Test statistic Z under alternative hypothesis times sqrt(N)
+  # Mean of test statistic Z under alternative hypothesis
   Z <- (p1 - p2 - delta0) / sigma0
   dZ_dp1 = ( 1 - Z * dsigma0_dp1) / sigma0
   dZ_dp2 = (-1 - Z * dsigma0_dp2) / sigma0
@@ -174,7 +177,7 @@ nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, 
   vcov12  <- matrix(0, nrow = 2 * K, ncol = 2 * K)
   v1 <- diag(sqrt((1 + ratio) * p1 * (1 - p1)), nrow = K)
   vcov12[1:K, 1:K] <- v1 %*% correlation %*% v1
-  v2 <- diag(sqrt((1 + ratio) * p1 * (1 - p1) / ratio), nrow = K)
+  v2 <- diag(sqrt((1 + ratio) * p2 * (1 - p2) / ratio), nrow = K)
   vcov12[(K+1):(2*K), (K+1):(2*K)] <- v2 %*% correlation %*% v2
 
   # And now the delta method:

@@ -70,9 +70,7 @@ corresponding to \code{p1} and \code{p2} respectively}
 \code{(p1 - p2 - delta0) / sigma0} under the alternative hypothesis}
 \item{\code{alt_vcov}}{(matrix column) The variance-covariance matrix of the
 standardised test statistic in \code{alt_mean} under the alternative
-hypothesis. Diagonal entries are not expected to be 1 because the
-variance under the alternative hypothesis is different to that under the
-null hypothesis.}
+hypothesis.}
 }
 \description{
 \code{nBinomialCorrelated()} computes an approximate standardised normal
@@ -91,7 +89,12 @@ corresponds to a super-superiority test.
 
 The fixed-sample size required for as the \code{n.fix} argument to \code{gsDesign} is
 calculated using the Farrington-Manning
-\href{https://doi.org/10.1002/sim.4780091208}{(1990)} method.
+\href{https://doi.org/10.1002/sim.4780091208}{(1990)} method. Under the
+alternative hypothesis, with total sample size \eqn{N}, the non-standardised
+differences \eqn{\mathbf{Z}} have asymptotic distribution
+
+\deqn{\sqrt{N} (\mathbf{Z} - \mathtt{alt\_mean}) \to N(\mathbf{0},
+\mathtt{alt\_vcov}).}
 
 Parameters \code{p1}, \code{p2}, \code{beta} and \code{delta0} are all recycled to a common
 length. The \code{correlation} parameter should be square with rows and columns

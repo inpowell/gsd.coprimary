@@ -1,0 +1,85 @@
+---
+title: "Application to the INHALE trial"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Application to the INHALE trial}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+library(gsd.coprimary) # Includes gsDesign by default
+```
+
+
+ - Example based on the target INHALE trial (ref)
+ - Seeks to simultaneously demonstrate, at 5% size and 90% overall power:
+   - Superior antibiotic stewardship (appropriate and proportionate antibiotics within 24 hours), detecting an increase from 53% in placebo group to 73% in treatment group
+   - Non-inferior clinical cure: non-inferiority margin of 13 percentage points, with both arms assumed to have a 55% clinical cure rate.
+ - INHALE assumes independence between the two outcomes
+ - Under their assumptions, the INHALE team calculated a sample size of 552 patients with 5% attrition, to give marginal 99% power to antibiotic stewardship and 91% power to clinical cure.
+
+# Replicating the fixed-sample trial design
+
+Using the `gsDesign` package (which this package extends), we first calculate the power for the given sample size for each of the outcomes. For the superiority outcome:
+
+```{r}
+# Theoretical sample size without 5% attrition
+n <- 552 * 0.95
+
+fixed_sample <- list()
+fixed_sample$Antibiotics <- nBinomial(
+  p1 = 0.73, # Treatment group
+  p2 = 0.53, # Control group
+  alpha = 0.05,
+  sided = 1,
+  delta0 = 0, # Superiority outcome
+  outtype = 3,
+  n = n
+)
+
+fixed_sample$Cure <- nBinomial(
+  p1 = 0.55,
+  p2 = 0.55,
+  alpha = 0.05,
+  sided = 1,
+  delta0 = -0.13, # Non-inferiority margin, higher = better
+  outtype = 3,
+  n = n
+)
+
+fixed_sample_frame <- dplyr::bind_rows(fixed_sample, .id = "Outcome")
+fixed_sample_frame
+prod(fixed_sample_frame$Power)
+```
+
+```{r}
+# Experimental arm:
+p1 <- c(Antibiotics = 0.73, Cure = 0.55)
+# Control arm:
+p2 <- c(Antibiotics = 0.53, Cure = 0.55)
+# Null hypothesis difference in means:
+delta0 <- c(Antibiotics = 0, Cure = -0.13)
+
+sd1 <- sqrt(p1 * (1 - p1))
+sd2 <- sqrt(p2 * (1 - p2))
+
+fixed_sample_normal <- nNormal(
+  delta1 = p1 - p2,
+  delta0 = delta0,
+  sd = sd1,
+  sd2 = sd2,
+  alpha = 0.05,
+  n = n,
+  outtype = 3
+)
+fixed_sample_normal
+prod(fixed_sample_normal$Power)
+```

@@ -1,6 +1,8 @@
 ---
 title: "Application to the INHALE trial"
-output: rmarkdown::html_vignette
+output:
+  rmarkdown::html_vignette:
+    df_print: kable
 vignette: >
   %\VignetteIndexEntry{Application to the INHALE trial}
   %\VignetteEngine{knitr::rmarkdown}
@@ -12,10 +14,14 @@ knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>"
 )
+withr::local_options(digits = 4, .local_envir = knitr::knit_global())
+set.seed(62360821)
 ```
 
 ```{r setup}
 library(gsd.coprimary) # Includes gsDesign by default
+
+library(dplyr) # For helpful formatting
 ```
 
 
@@ -26,60 +32,130 @@ library(gsd.coprimary) # Includes gsDesign by default
  - INHALE assumes independence between the two outcomes
  - Under their assumptions, the INHALE team calculated a sample size of 552 patients with 5% attrition, to give marginal 99% power to antibiotic stewardship and 91% power to clinical cure.
 
-# Replicating the fixed-sample trial design
+# Estimating the effect size
 
-Using the `gsDesign` package (which this package extends), we first calculate the power for the given sample size for each of the outcomes. For the superiority outcome:
+To start, we want to estimate the effect size for each of these outcomes. We are going to assume that the sample sizes in the trial will be large enough that we can rely on a normal approximation of the binomial rates, and calculate the mean and covariance of standardised differences under the alternative hypothesis.
 
-```{r}
-# Theoretical sample size without 5% attrition
-n <- 552 * 0.95
-
-fixed_sample <- list()
-fixed_sample$Antibiotics <- nBinomial(
-  p1 = 0.73, # Treatment group
-  p2 = 0.53, # Control group
-  alpha = 0.05,
-  sided = 1,
-  delta0 = 0, # Superiority outcome
-  outtype = 3,
-  n = n
-)
-
-fixed_sample$Cure <- nBinomial(
-  p1 = 0.55,
-  p2 = 0.55,
-  alpha = 0.05,
-  sided = 1,
-  delta0 = -0.13, # Non-inferiority margin, higher = better
-  outtype = 3,
-  n = n
-)
-
-fixed_sample_frame <- dplyr::bind_rows(fixed_sample, .id = "Outcome")
-fixed_sample_frame
-prod(fixed_sample_frame$Power)
-```
+First, we will encode our sample size assumptions, as well as the trial error parameters.
 
 ```{r}
 # Experimental arm:
 p1 <- c(Antibiotics = 0.73, Cure = 0.55)
 # Control arm:
 p2 <- c(Antibiotics = 0.53, Cure = 0.55)
-# Null hypothesis difference in means:
+
+# Null hypothesis difference in means
+#   =0 : superiority
+#   <0 : noninferiority
+#   >0 : super-superiority
 delta0 <- c(Antibiotics = 0, Cure = -0.13)
 
-sd1 <- sqrt(p1 * (1 - p1))
-sd2 <- sqrt(p2 * (1 - p2))
+# Assume independence, so correlation is identity matrix
+correlation <- diag(nrow = 2)
 
-fixed_sample_normal <- nNormal(
-  delta1 = p1 - p2,
-  delta0 = delta0,
-  sd = sd1,
-  sd2 = sd2,
-  alpha = 0.05,
-  n = n,
-  outtype = 3
-)
-fixed_sample_normal
-prod(fixed_sample_normal$Power)
+alpha <- 0.05
+beta <- 0.1 # 90% power
 ```
+
+Using the `nBinomialCorrelated()` function, we can find an asymptotic distribution of the differences in means:
+
+```{r}
+size_info <- nBinomialCorrelated(
+  p1 = p1, p2 = p2, correlation = correlation,
+  alpha = alpha, beta = beta,
+  delta0 = delta0,
+  ratio = 1 # Even sample sizes
+)
+
+bind_cols(Outcome = names(p1), select(size_info, -alt_vcov))
+size_info$alt_vcov
+```
+
+One of the first things this table shows us is the total sample size required to conduct each of the marginal trials in a fixes-sample setting. From the `n` column, we can see that a fixed-sample trial to show an improvement from 53% to 73% appropriate and proportionate antibiotic prescription with 5% size and 90% power would take at least `r sprintf('%.1f', size_info$n[1])` complete-data patients. Similarly, a fixed-sample trial to show non-inferiority of this procedure on clinical cure with assumed rate 55% and non-inferiority margin 13% would take at least `r sprintf('%.1f', size_info$n[2])` patients with complete data. So, we would expect a fixed-sample trial on these co-primary outcomes to require somewhere between `r sprintf('%.1f', max(size_info$n))` (the outcome with highest sample size requirements) and `r sprintf('%.1f', sum(size_info$n))` (the sum of sample size requirements) patients.
+
+We can see a range of other interesting columns, including the null and alternative standard deviation estimates `sigma0` and `sigma1`, and the selected probabilities for null variance calculation `p10` and `p20`. These are all output by the `nBinomial()` function in the parent package `gsDesign`. However, `nBinomialCorrelated()` introduces two new columns: `alt_mean` and `alt_vcov` (though `alt_vcov` is, in fact, a matrix column). These respectively represent the standardised effect size and the asymptotic covariance from the delta method, both under the alternative hypothesis.
+
+> **A brief description of the distributional theory**
+>
+> The standardised difference estimates are $\hat\Delta = (\hat{p}_1 - \hat{p}_2 - \varepsilon) / \hat\sigma_0$, where $\hat{p}_1$ and $\hat{p}_2$ are the estimated event rates, $\varepsilon$ are the differences under the null hypothesis, and $\hat\sigma_0 / \sqrt{N}$ is the estimated standard error of $\hat{p}_1 - \hat{p}_2 - \varepsilon$ under the null hypothesis. Then, under the null hypothesis:
+>
+> $$\sqrt{N} (\hat\Delta{} - 0) \xrightarrow{d_{\mathcal{H}_0}} \mathcal{N}(0, \Sigma_0)$$
+>
+> where $\Sigma_0$ has ones along its diagonal. Under the alternative hypothesis the asymptotic distribution is instead
+>
+> $$\sqrt{N} (\hat\Delta{} - \delta_1) \xrightarrow{d_{\mathcal{H}_1}} \mathcal{N}(0, \Sigma_1)$$
+>
+> where $\delta_1$ and $\Sigma_1$ are respectively the asymptotic mean and covariance returned in `alt_mean` and `alt_vcov`.
+
+# Planning the trial design
+
+Recall our aim: we want to design a trial that has overall power 90% to detect differences in both outcomes simultaneously. The way this packages achieves that aim is by building group-sequential designs and calculating the overall power resulting from such designs. Then, we use an iterative process to find the marginal type II error rates that give the smallest total sample size under the constraints that:
+
+ 1. Total sample size for each outcome is equal, and
+ 2. The joint power for both outcomes is at least 90%.
+
+Constraint (1) reflects that we are recruiting patients to provide information on both outcomes, and both trials will end at the same number of patients. Constraint (2) controls the overall power, which `gsDesign` alone cannot do because of potential correlation between outcomes.
+
+All of this can be done in the function `gsDesignCorrelated()`, which takes the mean and covariance under the alternative hypothesis and solves this optimisation problem. We will design a trial with a single interim analysis at half the overall recruitment. The futility and efficacy bounds will be calculated from the Lan-DeMets spending function that approximates O'Brien-Fleming bounds:
+
+```{r}
+designs <- gsDesignCorrelated(
+  k = 2,
+  alpha = alpha,
+  beta_overall = beta,
+  alt_mean = size_info$alt_mean,
+  alt_vcov = size_info$alt_vcov,
+  # Lan-DeMets O'Brien-Fleming-style futility and efficacy bounds
+  sfu = sfLDOF, sfupar = NULL,
+  sfl = sfLDOF, sflpar = NULL,
+  delta1 = (p1 - p2),
+  delta0 = delta0
+)
+```
+
+This `designs` object contains a lot of information, and we have not yet written a suitable presentation method. First, we want to check that the optimisation algorithm actually converged.
+
+```{r}
+attr(designs, 'nloptr')
+```
+
+This indicates the optimisation algorithm did converge, in this case because the incremental step in sample size (the objective) was less than 10^-4^ in absolute value or 10^-5^ relative to the previous step.
+
+The total sample sizes at final anlaysis for each design are effectively the same:
+
+```{r include=FALSE}
+# Reset digits option -- want a bit more precision when comparing
+withr::deferred_run(knitr::knit_global())
+```
+
+```{r}
+purrr::map_dbl(designs, function(d) d$n.I[d$k])
+```
+
+The overall type II error is almost exactly 90% (the calculated value is slightly random due to the method used to evaluate the multivariate normal integral):
+
+```{r}
+gsPowerCorrelated(designs, size_info$alt_mean, size_info$alt_vcov)
+```
+
+The design for the antibiotic outcome has over 99.9% marginal power with the selected number of participants:
+
+```{r}
+designs$Antibiotics
+```
+
+On the other hand, the more stringent clinical cure outcome has lower power at about 90.1%.
+
+```{r}
+designs$Cure
+```
+
+Under this design, at the interim analysis when half the patients are analysed:
+
+ - If the test statistic for the antibiotic outcome is less than `r designs$Antibiotics$lower$bound[1]`, _or_ the test statistic for the cure outcome is less than `r designs$Cure$lower$bound[1]`, then the trial may halt for futility while maintaining overall power above 90%. (Note, this is a non-binding futility bound, so if the trial continues then type I error remains below 5%.)
+
+ - Otherwise, if the test statistic for the antibiotic outcome is greater than `r designs$Antibiotics$upper$bound[1]`, _and_ the test statistic for the cure outcome is greater than `r designs$Cure$upper$bound[1]`, then the trial may halt for efficacy while maintaining overall type I error below 5%.
+
+ - Otherwise, the trial continues to final analysis.
+
+At final analysis, the test statistics for both outcomes are compared to the critical value of `r designs$Antibiotics$upper$bound[2]`. If the statistics are both over this critical value, then the combined null hypothesis is rejected. Otherwise, if either of the statistics does not meet this critical value, then the null hypothesis cannot be rejected (that is, the treatment under investigation either does not improve antibiotic prescriptions, or has inferior clinical outcomes).

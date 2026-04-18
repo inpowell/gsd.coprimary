@@ -180,7 +180,7 @@ gsDesignCorrelated <- function(
       ftol_abs = getOption('gsdcpmy.optim.ftol_abs_size', 1e-4),
       ftol_rel = getOption('gsdcpmy.optim.ftol_rel_size', 1e-5),
       tol_constraints_eq = getOption('gsdcpmy.optim.tol_eq_size', 1e-2),
-      tol_constraints_ineq = getOption('gsdcpmy.optim.tol_power', 1e-5),
+      tol_constraints_ineq = getOption('gsdcpmy.optim.tol_power', 0),
       print_level = getOption('gsdcpmy.optim.print_level', 0)
     )
   )

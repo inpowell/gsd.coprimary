@@ -1,0 +1,4 @@
+#' Install project to local disk, rather than network drive, for performance.
+#'
+#' Unique project identifier generated manually to prevent library collisions.
+RENV_PATHS_LIBRARY="${LOCALAPPDATA}/R/cache/R/renv/libraries/cb83f40f-5a3d-4542-a6f2-1bc0f04276aa"

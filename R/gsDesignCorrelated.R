@@ -106,6 +106,7 @@
 #'
 #' @importFrom nloptr nloptr
 #' @importFrom cli cli_abort
+#' @importFrom gsDesign sfHSD
 gsDesignCorrelated <- function(
     # Common parameters
     k = 3,
@@ -195,6 +196,7 @@ gsDesignCorrelated <- function(
 #' @importFrom cli cli_abort
 #' @importFrom vctrs vec_recycle_common
 #' @importFrom purrr pmap
+#' @importFrom gsDesign gsDesign
 gsDesign_build_multi <- function(
     # Common parameters
     k,

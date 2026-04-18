@@ -17,6 +17,7 @@
 #'
 #' @importFrom mvtnorm pmvnorm
 #' @importFrom purrr rep_along
+#' @importFrom stats qnorm cov2cor
 fsPowerCorrelated <- function(N, alt_mean, alt_vcov, bounds = qnorm(alpha, lower.tail = FALSE), alpha = 0.025) {
   test_mean <- alt_mean
   test_vcov <- alt_vcov / N
@@ -64,6 +65,7 @@ fsPowerCorrelated <- function(N, alt_mean, alt_vcov, bounds = qnorm(alpha, lower
 #' @importFrom purrr map map_lgl map_dbl attr_getter
 #' @importFrom cli cli_abort
 #' @importFrom mvtnorm pmvnorm GenzBretz
+#' @importFrom stats cov2cor
 gsPowerCorrelated <- function(designs, alt_mean, alt_vcov, framework = c("simultaneous", "cumulative")) {
   timing <- designs[[1]]$timing
   if (any(map_lgl(designs, \(x) !isTRUE(all.equal(x$timing, timing))))) {

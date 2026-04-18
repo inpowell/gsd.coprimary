@@ -108,6 +108,7 @@
 #' @importFrom cli cli_abort
 #' @importFrom tibble tibble
 #' @importFrom vctrs vec_recycle
+#' @importFrom stats qnorm
 nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, delta0 = 0, ratio = 1, scale = c("Difference"), ..., tol = 1e-8, fix_sigma0 = FALSE) {
   scale <- match.arg(scale)
   K <- length(p1) # Number of outcomes
@@ -139,7 +140,7 @@ nBinomialCorrelated <- function(p1, p2, correlation, alpha = 0.025, beta = 0.1, 
     cli_abort("{.var correlation} must be symmetric.")
   }
 
-  if (any(eigen(correlation, symmetric = TRUE, only.value = TRUE)$values < -tol)) {
+  if (any(eigen(correlation, symmetric = TRUE, only.values = TRUE)$values < -tol)) {
     cli_abort("{.var correlation} must be positive semi-definite.")
   }
 

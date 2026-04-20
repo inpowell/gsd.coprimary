@@ -121,7 +121,7 @@ attr(designs, 'nloptr')
 
 This indicates the optimisation algorithm did converge, in this case because the incremental step in sample size (the objective) was less than 10^-4^ in absolute value or 10^-5^ relative to the previous step.
 
-The total sample sizes at final anlaysis for each design are effectively the same:
+The total sample sizes at final anlaysis for each design are effectively the same, as desired:
 
 ```{r include=FALSE}
 # Reset digits option -- want a bit more precision when comparing
@@ -159,3 +159,80 @@ Under this design, at the interim analysis when half the patients are analysed:
  - Otherwise, the trial continues to final analysis.
 
 At final analysis, the test statistics for both outcomes are compared to the critical value of `r designs$Antibiotics$upper$bound[2]`. If the statistics are both over this critical value, then the combined null hypothesis is rejected. Otherwise, if either of the statistics does not meet this critical value, then the null hypothesis cannot be rejected (that is, the treatment under investigation either does not improve antibiotic prescriptions, or has inferior clinical outcomes).
+
+# Evaluation of theoretrical sample size with simulation
+
+Given the strong reliance on asymptotics for the theoretical sample size, we would like to evaluate this method with reference to a simulation study. To do this, for each outcome, we will simulate 130 outcomes per arm, twice. The interim analyses will be conducted on the first 260 patients, and the final analysis conducted on all 520 patients.
+
+```{r}
+Nsim <- 10000L
+Npersim <- 130L
+
+simdata <- tidyr::expand_grid(
+  Sim = seq_len(Nsim),
+  Stage = seq_len(2),
+  Outcome = names(p1),
+  Arm = factor(c("Control", "Experimental"))
+) |>
+  mutate(
+    p = if_else(Arm == "Experimental", p1[Outcome], p2[Outcome]),
+    successes = rbinom(n(), Npersim, p)
+  )
+```
+
+We will test the hypotheses using the Miettinen-Nurminen method implemented in `gsDesign::testBinomial()`:
+
+```{r}
+analyses <- simdata |>
+  tidyr::pivot_wider(
+    id_cols = c(Sim, Outcome, Stage),
+    names_from = Arm,
+    values_from = successes
+  ) |>
+  group_by(Sim, Outcome) |>
+  mutate(
+    Control = cumsum(Control),
+    Experimental = cumsum(Experimental),
+    n = Stage * Npersim,
+    Statistic = testBinomial(
+      x1 = Experimental,
+      x2 = Control,
+      n1 = n,
+      n2 = n,
+      delta0 = delta0[Outcome]
+    )
+  )
+```
+
+By comparing these to the futility and efficacy bounds from the `designs` built above, we determine whether the null hypothesis was accepted or rejected at each stage.
+
+```{r}
+get_bound_table <- function(design) {
+  tibble(
+    Stage = seq_len(design$k),
+    futility = design$lower$bound,
+    efficacy = design$upper$bound
+  )
+}
+
+bounds_table <- purrr::map(designs, get_bound_table) |>
+  bind_rows(.id = "Outcome")
+
+analyses_bounds <- full_join(analyses, bounds_table, by = c("Stage", "Outcome")) |>
+  mutate(reject = Statistic > efficacy, accept = Statistic <= futility)
+
+# In this trial, rejection of the null hypothesis is equivalent to no acceptance
+# of null hypothesis
+simpower <- analyses_bounds |>
+  group_by(Sim) |>
+  summarise(type2error = any(accept))
+```
+
+Therefore, the simulated power (95% margin of error) is:
+
+```{r}
+t2e_p <- mean(simpower$type2error)
+t2e_moe <- qnorm(0.975) * sqrt(t2e_p * (1 - t2e_p) / Nsim)
+
+cat(sprintf("%.1f \u00b1 %.1f%%", 100 * (1 - t2e_p), 100 * t2e_moe))
+```

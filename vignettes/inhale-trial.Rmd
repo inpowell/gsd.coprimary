@@ -21,7 +21,8 @@ set.seed(62360821)
 ```{r setup}
 library(gsd.coprimary) # Includes gsDesign by default
 
-library(dplyr) # For helpful formatting
+library(dplyr)
+library(ggplot2)
 ```
 
 
@@ -230,9 +231,73 @@ simpower <- analyses_bounds |>
 
 Therefore, the simulated power (95% margin of error) is:
 
-```{r}
+```{r results='asis'}
 t2e_p <- mean(simpower$type2error)
 t2e_moe <- qnorm(0.975) * sqrt(t2e_p * (1 - t2e_p) / Nsim)
 
 cat(sprintf("%.1f \u00b1 %.1f%%", 100 * (1 - t2e_p), 100 * t2e_moe))
+```
+
+# Changing correlation
+
+The design for the INHALE trial assumes that the outcomes are uncorrelated. However, the variables may indeed be correlated under the alternative hypothesis (ref - Sozu), with minimum correlation:
+
+```{r}
+odds <- function(p) p / (1 - p)
+min_corr <- max(
+  -sqrt(prod(odds(p1))), -sqrt(prod(1/odds(p1))),
+  -sqrt(prod(odds(p2))), -sqrt(prod(1/odds(p2)))
+)
+
+min_corr
+```
+
+and maximum correlation
+
+```{r}
+max_corr <- min(
+  sqrt(do.call('/', as.list(odds(p1)))), 1/sqrt(do.call('/', as.list(odds(p1)))),
+  sqrt(do.call('/', as.list(odds(p2)))), 1/sqrt(do.call('/', as.list(odds(p2))))
+)
+
+max_corr
+```
+
+(Other correlations are not feasible, as there is no 2x2 table with the given margins that admits correlations outside this range.)
+
+We will examine the effects on sample size of accounting for these correlations.
+
+```{r}
+corrs <- seq(min_corr, max_corr, length.out = 21L)
+corr_designs <- purrr::map(corrs, function(rho) {
+  size_info <- nBinomialCorrelated(
+    p1 = p1, p2 = p2,
+    correlation = rbind(c(1, rho), c(rho, 1)),
+    alpha = alpha, beta = beta,
+    delta0 = delta0,
+    ratio = 1 # Even sample sizes
+  )
+
+  gsDesignCorrelated(
+    k = 2,
+    alpha = alpha,
+    beta_overall = beta,
+    alt_mean = size_info$alt_mean,
+    alt_vcov = size_info$alt_vcov,
+    # Lan-DeMets O'Brien-Fleming-style futility and efficacy bounds
+    sfu = sfLDOF, sfupar = NULL,
+    sfl = sfLDOF, sflpar = NULL,
+    delta1 = (p1 - p2),
+    delta0 = delta0
+  )
+})
+
+corr_n <- purrr::map_dbl(corr_designs, function(d) attr(d, 'nloptr')$objective)
+
+range(corr_n)
+
+ggplot(data = NULL, aes(x = corrs, y = corr_n)) +
+  theme_bw() +
+  labs(x = "Correlation", y = "Theoretical sample size") +
+  geom_line()
 ```

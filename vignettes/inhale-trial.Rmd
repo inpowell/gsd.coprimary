@@ -222,11 +222,14 @@ bounds_table <- purrr::map(designs, get_bound_table) |>
 analyses_bounds <- full_join(analyses, bounds_table, by = c("Stage", "Outcome")) |>
   mutate(reject = Statistic > efficacy, accept = Statistic <= futility)
 
-# In this trial, rejection of the null hypothesis is equivalent to no acceptance
-# of null hypothesis
+# In this trial, rejection of the null hypothesis occurs if both hypotheses
+# rejected at Stage 1 or Stage 2
 simpower <- analyses_bounds |>
   group_by(Sim) |>
-  summarise(type2error = any(accept))
+  summarise(type2error = !(
+    all(reject[Stage == 1L]) | # Reject at Stage 1
+    (!any(accept[Stage == 1L]) & all(reject[Stage == 2L])) # Continue Stage 1, reject Stage 2
+  ))
 ```
 
 Therefore, the simulated power (95% margin of error) is:

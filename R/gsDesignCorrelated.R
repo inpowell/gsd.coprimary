@@ -58,7 +58,7 @@
 #' @param alpha Overall type I error for combined analyses, controlled using the
 #'   min-test. Always one-sided.
 #' @param beta_overall Overall type II error, with 0.1 corresponding to overall
-#'   90% power. Outomce-specific powers are determined internally by iteration.
+#'   90% power. Outcome-specific powers are determined internally by iteration.
 #' @param timing Relative timing of interim analyses. Passed to
 #'   [gsDesign::gsDesign()].
 #' @param framework Determines when the null hypothesis is rejected when

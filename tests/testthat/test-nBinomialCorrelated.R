@@ -54,7 +54,8 @@ test_that("nBinomialCorrelated gives sample sizes as from reference", {
     alpha = 0.05, beta = 0.1,
     delta0 = delta0,
     ratio = ratio,
-    scale = "Difference"
+    scale = "Difference",
+    fix_sigma0 = TRUE
   )
 
   # Sizes in paper rounded to nearest integer, not rounded up

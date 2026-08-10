@@ -4,23 +4,30 @@
 #' hypothesis and an asymptotic covariance matrix, calculate the power to reject
 #' the null hypothesis.
 #'
-#' @param N Total sample size for the trial
+#' This function considers a trial where the first \eqn{N_k} participants are
+#' randomised to and assessed for outcome \eqn{k}. Thus, the means for outcomes
+#' \eqn{k} and \eqn{k'} have \eqn{\min(N_k, N_{k'})} observations in common, and
+#' may accordingly be correlated.
+#'
+#' @param N Total sample size (experimental + control) for each outcome.
+#'   Recycled to length of `alt_mean`.
 #' @param alt_mean Mean of test statistics under the alternative hypothesis.
 #' @param alt_vcov Asymptotic variance-covariance matrix for test statistics
 #'   under the alternative hypothesis. Will internally be divided by `N`.
-#' @param bounds Bounds for rejection of outcome-specific null hypotheses. May
-#'   be specified through `alpha`.
-#' @param alpha Type I error for null hypothesis rejection. Used to calculate
-#'   `bounds`. If `bounds` is given, then this is ignored.
+#' @param alpha Type I error for null hypothesis rejection.
 #'
 #' @export
 #'
 #' @importFrom mvtnorm pmvnorm
 #' @importFrom purrr rep_along
 #' @importFrom stats qnorm cov2cor
-fsPowerCorrelated <- function(N, alt_mean, alt_vcov, bounds = qnorm(alpha, lower.tail = FALSE), alpha = 0.025) {
+fsPowerCorrelated <- function(N, alt_mean, alt_vcov, alpha = 0.025) {
+  K <- length(alt_mean)
+  N <- vec_recycle(N, K)
+
   test_mean <- alt_mean
-  test_vcov <- alt_vcov / N
+  test_vcov <- alt_vcov / outer(N, N, pmax) # Hadamard division
+  bounds <- qnorm(alpha, lower.tail = FALSE)
 
   test_sd <- sqrt(diag(test_vcov))
   test_corr <- cov2cor(test_vcov)

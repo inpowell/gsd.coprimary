@@ -271,7 +271,7 @@ max_corr
 We will examine the effects on sample size of accounting for these correlations.
 
 ```{r}
-corrs <- seq(min_corr, max_corr, length.out = 21L)
+corrs <- seq(min_corr, max_corr, length.out = 51L)
 corr_designs <- purrr::map(corrs, function(rho) {
   size_info <- nBinomialCorrelated(
     p1 = p1, p2 = p2,

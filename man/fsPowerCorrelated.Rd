@@ -4,30 +4,27 @@
 \alias{fsPowerCorrelated}
 \title{Calculate power for a correlated fixed-sample design}
 \usage{
-fsPowerCorrelated(
-  N,
-  alt_mean,
-  alt_vcov,
-  bounds = qnorm(alpha, lower.tail = FALSE),
-  alpha = 0.025
-)
+fsPowerCorrelated(N, alt_mean, alt_vcov, alpha = 0.025)
 }
 \arguments{
-\item{N}{Total sample size for the trial}
+\item{N}{Total sample size (experimental + control) for each outcome.
+Recycled to length of \code{alt_mean}.}
 
 \item{alt_mean}{Mean of test statistics under the alternative hypothesis.}
 
 \item{alt_vcov}{Asymptotic variance-covariance matrix for test statistics
 under the alternative hypothesis. Will internally be divided by \code{N}.}
 
-\item{bounds}{Bounds for rejection of outcome-specific null hypotheses. May
-be specified through \code{alpha}.}
-
-\item{alpha}{Type I error for null hypothesis rejection. Used to calculate
-\code{bounds}. If \code{bounds} is given, then this is ignored.}
+\item{alpha}{Type I error for null hypothesis rejection.}
 }
 \description{
 Given a vector of test statistic means under the one-sided alternative
 hypothesis and an asymptotic covariance matrix, calculate the power to reject
 the null hypothesis.
+}
+\details{
+This function considers a trial where the first \eqn{N_k} participants are
+randomised to and assessed for outcome \eqn{k}. Thus, the means for outcomes
+\eqn{k} and \eqn{k'} have \eqn{\min(N_k, N_{k'})} observations in common, and
+may accordingly be correlated.
 }

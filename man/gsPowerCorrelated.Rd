@@ -21,7 +21,7 @@ corresponding to each design under the alternative hypothesis.}
 \item{alt_vcov}{The covariance matrix of the standardised differences
 corresponding to each design, under the alternative hypothesis. For total
 sample size \eqn{N}, we assume \eqn{\sqrt{N}(\Delta - \mu) \to
-  \mathcal{N}(0, \Sigma)}, where \eqn{\Delta} is a vector of standardised
+\mathcal{N}(0, \Sigma)}, where \eqn{\Delta} is a vector of standardised
 difference estimates \eqn{\mu} is \code{alt_mean} and \eqn{\Sigma} is
 \code{alt_vcov}. Under the null hypothesis, the diagonal elements of the
 asymptotic variance of \eqn{\Delta} are 1 and the mean is the zero vector.}

@@ -69,9 +69,10 @@ fsPowerCorrelated <- function(N, alt_mean, alt_vcov, alpha = 0.025) {
 #'
 #' @export
 #'
-#' @importFrom purrr map map_lgl map_dbl attr_getter
 #' @importFrom cli cli_abort
+#' @importFrom dplyr filter
 #' @importFrom mvtnorm pmvnorm GenzBretz
+#' @importFrom purrr map map2 map_lgl map_dbl attr_getter
 #' @importFrom stats cov2cor
 gsPowerCorrelated <- function(designs, alt_mean, alt_vcov, framework = c("simultaneous", "cumulative")) {
   timing <- designs[[1]]$timing
@@ -97,137 +98,197 @@ gsPowerCorrelated <- function(designs, alt_mean, alt_vcov, framework = c("simult
   tests_std <- alt_mean[idx_outcome] / tests_sd
 
   # Efficacy and futility bounds
-  futility <- unlist(map(designs, \(x) x$lower$bound))
-  efficacy <- unlist(map(designs, \(x) x$upper$bound))
-
-  if (!isTRUE(all.equal(futility[times == 1], efficacy[times == 1]))) {
-    cli_abort("Efficacy and futility bounds at final analysis must be equal.")
-  }
+  futility <- do.call(cbind, map(designs, c('lower', 'bound')))
+  efficacy <- do.call(cbind, map(designs, c('upper', 'bound')))
 
   # Regions where the null hypothesis is rejected
-  rejections <- find_rejects(idx_outcome, timing, futility, efficacy, framework = framework)
+  subregions <- list_subregions(futility, efficacy, framework = framework)
+  rejections <- subregions[subregions$reject,]
 
-  integrals <- map(rejections, function(bounds) pmvnorm(
-    lower = bounds$lower, upper = bounds$upper,
-    mean = tests_std, corr = tests_corr,
-    keepAttr = TRUE,
-    algorithm = GenzBretz(
-      maxpts = getOption('gsdcpmy.power.maxpts', 25000),
-      abseps = getOption('gsdcpmy.power.abseps', 1e-6) / sqrt(length(rejections))
-    )
-  ))
-
-  structure(
-    sum(unlist(integrals)),
-    error = crossprod(map_dbl(integrals, attr_getter('error')))
-  )
-}
-
-#' Find where the null hypothesis is rejected
-#'
-#' `find_rejects()` recurses over the test statistic parameter space to find
-#' axis-aligned regions where the null hypothesis is rejected. At each
-#' timepoint, one or more interim analyses takes place (one for each outcome
-#' being formally tested).
-#'
-#' @param outcome A vector of outcome identifiers for each interim analysis
-#' @param timing A vector of information times for each interim analysis
-#' @param futility A vector of futility bounds for each interim analysis
-#' @param efficacy A vector of efficacy bounds for each interim analysis
-#' @param framework The framework used to reject or continue to the next
-#'   timepoint
-#' @param subregion Recursive parameter - which subregion are we searching for
-#' @param past_rejected Recursive parameter - which outcomes' efficacy bounds
-#'   have been crossed previously
-#' @param last_time Recursive parameter - what was the latest timepoint checked
-#'
-#' @returns A list, with each element containing a 2-vector list `lower` and
-#'   `upper` containing the lower and upper bounds of the region where the null
-#'   hypothesis is rejected.
-#'
-#' @keywords internal
-#' @importFrom cli cli_abort
-find_rejects <- function(
-    outcome,
-    timing,
-    futility,
-    efficacy,
-    framework = c("simultaneous", "cumulative"),
-    subregion = NULL, past_rejected = NULL, last_time = 0) {
-  n_outcomes <- length(unique(outcome))
-  if (is.null(subregion) && last_time == 0) {
-    subregion <- list(
-      lower = rep_len(-Inf, length(outcome)),
-      upper = rep_len(Inf, length(outcome))
-    )
-    past_rejected <- rep(FALSE, n_outcomes)
-  }
-
-  current_time <- min(timing[timing > last_time])
-  current <- current_time == timing
-
-  # Base case -- final analysis rejects null hypothesis if all statistics are
-  # above efficacy bounds, accepts otherwise
-  if (current_time == 1) {
-    subregion$lower[current] <- efficacy[current]
-    return(list(subregion))
-  }
-
-  framework <- match.arg(framework)
-  # Alternative case (i) -- interim analysis may reject, accept or continue
-  reject_regions <- list()
-
-  # candidate rejections (TRUE) or continues (FALSE) -- null acceptances can be ignored
-  candidates <- as.matrix(do.call(expand.grid, replicate(length(outcome[current]), c(TRUE, FALSE), simplify = FALSE)))
-  for (row in seq_len(nrow(candidates))) {
-    reject <- candidates[row,]
-
-    current_subregion <- subregion
-    current_subregion$lower[current] <- ifelse(reject, efficacy[current], futility[current])
-    current_subregion$upper[current] <- ifelse(reject,               Inf, efficacy[current])
-
-    current_rejected <- rep(FALSE, n_outcomes)
-    current_rejected[outcome[current]] <- reject
-
-    framework_reject <- switch(
-      framework,
-      "simultaneous" = reject_simultaneous(current_rejected, past_rejected),
-      "cumulative" =   reject_cumulative(current_rejected, past_rejected)
-    )
-
-    if (framework_reject) {
-      # Add rejection region if we can reject null hypothesis here early
-      reject_regions <- append(reject_regions, list(current_subregion))
-    } else {
-      # Recurse and add rejection regions at later analyses
-      reject_regions <- append(reject_regions, Recall(
-        outcome, timing, futility, efficacy, framework = framework,
-        subregion = current_subregion, past_rejected = current_rejected, last_time = current_time
-      ))
+  # Probabilities of rejecting the null hypothesis
+  get_prob <- function(lower, upper) {
+    repeat {
+      # For extreme tail probabilities, GenzBretz can return NaN -- use repeat
+      # to confirm that tail probability is small. See
+      # https://stackoverflow.com/a/78460790
+      ret <- pmvnorm(
+        as.vector(lower), as.vector(upper),
+        mean = tests_std, corr = tests_corr,
+        keepAttr = TRUE,
+        algorithm = GenzBretz(
+          maxpts = getOption('gsdcpmy.power.maxpts', 25000),
+          abseps = getOption('gsdcpmy.power.abseps', 1e-6) / sqrt(length(rejections))
+        )
+      )
+      if (is.finite(ret)) return(ret)
     }
   }
 
-  return(reject_regions)
+  integrals <- map2(rejections$lower, rejections$upper, get_prob)
+
+  structure(
+    sum(unlist(integrals)),
+    error = sqrt(crossprod(map_dbl(integrals, attr_getter('error'))))
+  )
 }
 
+#' Identify all hypothesis acceptance and rejection regions
+#'
+#' `list_subregions()` partitions the test statistic parameter space into
+#' exhaustive and mutually exclusive axis-aligned regions. Along with the lower
+#' and upper bounds for each region, the function returns which regions
+#' correspond to acceptance or rejection of the null hypothesis, and which
+#' analysis the conclusion could be arrived at.
+#'
+#' @param futility,efficacy A matrix of futility and efficacy bounds
+#'   (respectively), with each row corresponding to an analysis, and each column
+#'   corresponding to an outcome, with later rows indicating later analyses.
+#' @param framework The framework used to reject or continue to the next
+#'   timepoint
+#'
+#' @returns A tibble, with the following columns: \describe{
+#'
+#'  \item{lower}{(List) Matrix of lower bounds of the region, shaped as for input
+#'  `futility`. Must be flattened e.g. with [as.vector()] before use with
+#'  [pmvnorm()][mvtnorm::pmvnorm()].}
+#'  \item{upper}{(List) Matrix of upper bounds of the region, as for `lower`.}
+#'  \item{stage}{(Integer) Analysis number at which the null hypothesis is accepted or
+#'  rejected in this region}
+#'  \item{reject}{(Logical) Whether the null hypothesis is rejected (TRUE) or accepted
+#'  (FALSE) in this region.}
+#'
+#' }
+#'
+#' @keywords internal
+#' @importFrom cli cli_abort
+#' @importFrom purrr list_transpose
+#' @importFrom tibble as_tibble
+list_subregions <- function(futility, efficacy, framework) {
+
+  if (ncol(futility) != ncol(efficacy)) {
+    cli_abort(c(
+      '{.var futility} and {.var efficacy} must have the same number of columns',
+      i = 'Number of columns should be number of outcomes'
+    ))
+  }
+  n_outcomes <- ncol(futility)
+
+  if (nrow(futility) != nrow(efficacy)) {
+    cli_abort(c(
+      '{.var futility} and {.var efficacy} must have the same number of rows',
+      i = 'Number of rows should be number of analyses'
+    ))
+  }
+  n_analyses <- nrow(futility)
+
+  if (!isTRUE(all.equal(futility[n_analyses,], efficacy[n_analyses,]))) {
+    cli_abort('{.var futility} and {.var efficacy} bounds must be equal at final analysis')
+  }
+
+  lower <- matrix(-Inf, nrow = n_analyses, ncol = n_outcomes)
+  upper <- matrix(Inf, nrow = n_analyses, ncol = n_outcomes)
+  reject <- rep(NA, n_outcomes)
+  stage <- 0L
+
+  regions <- .list_subregions(futility, efficacy, framework, lower, upper, reject, stage)
+
+  as_tibble(list_transpose(regions))
+}
+
+# Recursive implementation for list_subregions
+.list_subregions <- function(
+    futility,
+    efficacy,
+    framework = c("simultaneous", "cumulative"),
+    lower, upper, reject, stage) {
+  n_analyses <- nrow(futility)
+  n_outcomes <- ncol(futility)
+
+  # Base case (i) - any outcome's null hypothesis should be accepted
+  if (isTRUE(any(!reject))) {
+    return(list(list(
+      lower = lower,
+      upper = upper,
+      stage = stage,
+      reject = FALSE
+    )))
+  }
+
+  # Base case (ii) - all outcomes' null hypotheses can be rejected
+  if (isTRUE(all(reject))) {
+    return(list(list(
+      lower = lower,
+      upper = upper,
+      stage = stage,
+      reject = TRUE
+    )))
+  }
+
+  # Recursive case - split into subregions
+  next_stage <- stage + 1L
+  if (next_stage < n_analyses) {
+    next_rejects <- as.matrix(expand.grid(replicate(n_outcomes, c(FALSE, NA, TRUE), simplify = FALSE)))
+  } else {
+    next_rejects <- as.matrix(expand.grid(replicate(n_outcomes, c(FALSE, TRUE), simplify = FALSE)))
+  }
+
+  ret <- list()
+
+  for (branch in seq_len(nrow(next_rejects))) {
+    next_reject <- next_rejects[branch,]
+    child_lower <- lower
+    child_upper <- upper
+
+    # Futile regions
+    futile <- next_reject %in% FALSE
+    child_lower[next_stage, futile] <- -Inf
+    child_upper[next_stage, futile] <- futility[next_stage, futile]
+
+    # Continuation regions
+    continue <- next_reject %in% NA
+    child_lower[next_stage, continue] <- futility[next_stage, continue]
+    child_upper[next_stage, continue] <- efficacy[next_stage, continue]
+
+    # Efficacious regions
+    efficacious <- next_reject %in% TRUE
+    child_lower[next_stage, efficacious] <- efficacy[next_stage, efficacious]
+    child_upper[next_stage, efficacious] <- Inf
+
+    stopifnot(all(futile | continue | efficacious))
+
+    # Determine overall rejection status based on framework
+    framework_reject <- switch(
+      framework,
+      "simultaneous" = reject_simultaneous(next_reject, reject),
+      "cumulative" =   reject_cumulative(next_reject, reject)
+    )
+
+    ret <- c(ret, Recall(futility, efficacy, framework, child_lower, child_upper, framework_reject, next_stage))
+  }
+
+  return(ret)
+}
 
 # Rejection rules ---------------------------------------------------------
 
 # Each of the reject_* functions has the signature function(current_rejections,
 # past_rejections) where both arguments are logical vectors, and returns a
-# single logical TRUE to reject the null hypothesis, or FALSE to continue the
-# trial to next analysis.
+# vector for each outcome which is TRUE if the marginal null hypothesis could be
+# rejected, FALSE if it must be accepted, and NA if trial must continue to next
+# interim analysis.
 
 #' Rejects null hypothesis if all efficacy bounds are crossed at the current
 #' timepoint
 #' @keywords internal
 reject_simultaneous <- function(current_rejections, past_rejections) {
-  all(current_rejections)
+  current_rejections
 }
 
 #' Rejects null hypothesis if all efficacy bounds have been crossed either now
 #' or at previous timepoints
 #' @keywords internal
 reject_cumulative <- function(current_rejections, past_rejections) {
-  all(current_rejections | past_rejections)
+  ret <- current_rejections
+  ret[past_rejections] <- TRUE
+  ret
 }

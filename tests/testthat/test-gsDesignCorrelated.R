@@ -77,6 +77,7 @@ test_that("gsDesignCorrelated matches Asakura et al (2017)", {
     gsdcpmy.optim.tol_eq_size = 1e-3,
     gsdcpmy.optim.tol_power = 5e-6
   ))
+  withr::local_seed(201600026) # See DOI above
 
   # Due to different scaling between package (which uses total sample size,
   # includes ratio effect in alt_vcov) and paper (uses group 1 sample size,

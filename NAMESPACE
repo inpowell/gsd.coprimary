@@ -2,6 +2,7 @@
 
 export(fsPowerCorrelated)
 export(gsDesignCorrelated)
+export(gsNCorrelated)
 export(gsPowerCorrelated)
 export(nBinomialCorrelated)
 export(nNormalCorrelated)

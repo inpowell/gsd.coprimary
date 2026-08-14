@@ -132,6 +132,24 @@ gsPowerCorrelated <- function(designs, alt_mean, alt_vcov, framework = c("simult
   )
 }
 
+#' Find expected sample size under given mean and covariance
+#'
+#' For a given set of designs, find the expected sample size if the true
+#' distribution of the test statistics has a given mean and covariance. This can
+#' be used to test the expected sample size under the null hypothesis, the
+#' alternative hypothesis, or any other scenarios.
+#'
+#' @param designs List of designs, as output by [gsDesignCorrelated()].
+#' @param mean Vector of outcome means to calculate expected sample size for;
+#'   one for each outcome in the order of `designs`.
+#' @param vcov Covariance matrix for expected sample size calculation;
+#'   conformable to `mean`.
+#' @param framework Framework for early rejection of the null hypothesis. By
+#'   default, surmised from the attributes of `designs`.
+#'
+#' @returns The expected number of participants for the trial to reach a
+#'   conclusion.
+#' @export
 gsNCorrelated <- function(designs, mean, vcov, framework = NULL) {
   timing <- designs[[1]]$timing
   if (any(map_lgl(designs, \(x) !isTRUE(all.equal(x$timing, timing))))) {

@@ -8,8 +8,8 @@ list_subregions(futility, efficacy, framework)
 }
 \arguments{
 \item{futility, efficacy}{A matrix of futility and efficacy bounds
-(respectively), with each row corresponding to an outcome, and each column
-correponding to an analysis, with later columns indicating later analyses.}
+(respectively), with each row corresponding to an analysis, and each column
+corresponding to an outcome, with later rows indicating later analyses.}
 
 \item{framework}{The framework used to reject or continue to the next
 timepoint}

@@ -132,6 +132,66 @@ gsPowerCorrelated <- function(designs, alt_mean, alt_vcov, framework = c("simult
   )
 }
 
+gsNCorrelated <- function(designs, mean, vcov, framework = NULL) {
+  timing <- designs[[1]]$timing
+  if (any(map_lgl(designs, \(x) !isTRUE(all.equal(x$timing, timing))))) {
+    cli_abort("All designs must have equal {.var timing} points")
+  }
+
+  if (missing(framework)) {
+    framework <- attr(designs, "framework")
+  }
+
+  framework <- match.arg(framework, choices = c("simultaneous", "cumulative"))
+
+  k <- length(timing)
+  j <- length(designs)
+
+  N <- unlist(map(designs, \(x) x$n.I))
+
+  idx_outcome <- rep(seq_along(mean), each = k)
+  times <- rep(timing, times = j)
+  idx_times <- rep(seq_len(k), times = j)
+
+  tests_vcov <- (1 / outer(N, N, pmax)) * vcov[idx_outcome, idx_outcome] # sic elementwise multiplication
+  tests_sd <- sqrt(diag(tests_vcov))
+  tests_corr <- cov2cor(tests_vcov)
+
+  tests_std <- mean[idx_outcome] / tests_sd
+
+  # Efficacy and futility bounds
+  futility <- do.call(cbind, map(designs, c('lower', 'bound')))
+  efficacy <- do.call(cbind, map(designs, c('upper', 'bound')))
+
+  # Regions where the trial finishes
+  subregions <- list_subregions(futility, efficacy, framework = framework)
+
+  # Probabilities of rejecting the null hypothesis
+  get_prob <- function(lower, upper) {
+    repeat {
+      # For extreme tail probabilities, GenzBretz can return NaN -- use repeat
+      # to confirm that tail probability is small. See
+      # https://stackoverflow.com/a/78460790
+      ret <- pmvnorm(
+        as.vector(lower), as.vector(upper),
+        mean = tests_std, corr = tests_corr,
+        keepAttr = TRUE,
+        algorithm = GenzBretz(
+          maxpts = getOption('gsdcpmy.power.maxpts', 25000),
+          abseps = getOption('gsdcpmy.power.abseps', 1e-6) / sqrt(length(designs))
+        )
+      )
+      if (is.finite(ret)) return(ret)
+    }
+  }
+
+  subregions$p <- map2(subregions$lower, subregions$upper, get_prob)
+
+  subregions$N <- N[idx_outcome == 1L][subregions$stage]
+  EN <- weighted.mean(subregions$N, w = unlist(subregions$p))
+  return(EN)
+}
+
 #' Identify all hypothesis acceptance and rejection regions
 #'
 #' `list_subregions()` partitions the test statistic parameter space into

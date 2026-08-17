@@ -168,7 +168,7 @@ gsDesignCorrelated <- function(
   opt <- nloptr(
     x0 = rep(beta0, n_outcomes),
     eval_f = get_objective,
-    lb = rep(0, n_outcomes),
+    lb = rep(1e-6, n_outcomes), # Default tolerance for gsDesign()
     ub = rep(beta_max, n_outcomes),
     eval_g_ineq = constrain_lt0_beta_overshoot,
     eval_g_eq = constrain_equal_n,
